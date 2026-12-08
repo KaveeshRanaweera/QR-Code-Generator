@@ -705,13 +705,28 @@
       throw new Error('Input text cannot be empty.');
     }
 
+    // Fast upper-bound guard to prevent excessive work on huge pastes
+    if (text.length > 7089) {
+      throw new Error('Input exceeds maximum QR Code capacity (7,089 digits / 2,953 bytes max).');
+    }
+
     let mode = requestedMode;
+    let modeFallback = false;
     if (mode === 'AUTO') {
       mode = detectBestMode(text);
     } else if (!MODE_INFO[mode]) {
       throw new Error('Unsupported encoding mode: ' + mode);
     } else if (!isModeCompatible(text, mode)) {
       mode = detectBestMode(text);
+      modeFallback = true;
+    }
+
+    if (mode === 'BYTE') {
+      // UTF-8 bytes cannot exceed V40-L maximum of 2,953 bytes
+      const byteLen = utf8Encoder.encode(text).length;
+      if (byteLen > 2953) {
+        throw new Error(`Input (${byteLen} UTF-8 bytes) exceeds Version 40 maximum capacity (2,953 bytes).`);
+      }
     }
 
     const { payloadBits, charCount } = encodePayload(text, mode);
@@ -779,6 +794,7 @@
       ecName: EC_LEVELS[ecLevel].name,
       mode,
       modeLabel: MODE_INFO[mode].label,
+      modeFallback,
       charCount,
       byteLength: utf8Encoder.encode(text).length,
       totalCodewords: chosenSpec.totalCodewords,

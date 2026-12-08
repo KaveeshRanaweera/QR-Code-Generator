@@ -1,0 +1,16 @@
+{
+  "name": "QR Studio",
+  "short_name": "QR Studio",
+  "description": "Private, offline-capable ISO/IEC 18004 QR code generator built from scratch.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f5f4f0",
+  "theme_color": "#161615",
+  "icons": [
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

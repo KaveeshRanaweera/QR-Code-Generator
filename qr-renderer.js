@@ -17,6 +17,36 @@
     data: { dark: '#0f172a', light: '#f8fafc' },
   };
 
+  const SAFE_RASTER_DATA_URL_RE = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
+  const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+
+  function sanitizeHex(val, fallback) {
+    return typeof val === 'string' && HEX_COLOR_RE.test(val) ? val.toLowerCase() : fallback;
+  }
+
+  function isSafeRasterDataUrl(url) {
+    return typeof url === 'string' && SAFE_RASTER_DATA_URL_RE.test(url);
+  }
+
+  function sanitizeLogoToPngDataUrl(img, maxDim) {
+    const limit = maxDim || 384;
+    const nw = img.naturalWidth || 0;
+    const nh = img.naturalHeight || 0;
+    if (nw <= 0 || nh <= 0) {
+      throw new Error('Image has invalid dimensions.');
+    }
+    const scale = Math.min(1, limit / Math.max(nw, nh));
+    const w = Math.max(1, Math.round(nw * scale));
+    const h = Math.max(1, Math.round(nh * scale));
+    const offscreen = document.createElement('canvas');
+    offscreen.width = w;
+    offscreen.height = h;
+    const ctx = offscreen.getContext('2d');
+    ctx.clearRect(0, 0, w, h);
+    ctx.drawImage(img, 0, 0, w, h);
+    return offscreen.toDataURL('image/png');
+  }
+
   function isFinderModule(r, c, size) {
     return (
       (r < 7 && c < 7) ||
@@ -26,7 +56,7 @@
   }
 
   function getLogoBounds(size, style) {
-    if (!style.logoDataUrl) return null;
+    if (!isSafeRasterDataUrl(style.logoDataUrl)) return null;
     const pct = Math.max(0.12, Math.min(0.28, (style.logoSizePct || 20) / 100));
     const spanModules = Math.max(3, Math.round(size * pct));
     // Keep odd/even alignment centered
@@ -158,7 +188,7 @@
 
   function renderToCanvas(canvas, qr, style, targetSizePx, logoImgElement) {
     const size = qr.size;
-    const quietZone = typeof style.quietZone === 'number' ? style.quietZone : 4;
+    const quietZone = Math.max(0, Math.min(8, typeof style.quietZone === 'number' ? Math.round(style.quietZone) : 4));
     const totalModules = size + quietZone * 2;
     const pixelSize = targetSizePx || 640;
 
@@ -172,19 +202,22 @@
 
     const isAnatomy = Boolean(style.anatomyMode);
     const isTransparent = !isAnatomy && Boolean(style.transparentBg);
-    const bgColor = style.bgColor || '#ffffff';
+    const bgColor = sanitizeHex(style.bgColor, '#ffffff');
+    const fgColor = sanitizeHex(style.fgColor, '#161615');
+    const fgColor2 = sanitizeHex(style.fgColor2, '#c2410c');
 
     if (!isTransparent) {
       ctx.fillStyle = isAnatomy ? '#ffffff' : bgColor;
       ctx.fillRect(0, 0, pixelSize, pixelSize);
     }
 
-    let fgFill = style.fgColor || '#0f172a';
-    if (!isAnatomy && style.useGradient && style.fgColor2) {
-      const g = createGradientCoords(style.gradientAngle || 135, pixelSize);
+    let fgFill = fgColor;
+    if (!isAnatomy && style.useGradient) {
+      const angle = Number.isFinite(style.gradientAngle) ? style.gradientAngle : 135;
+      const g = createGradientCoords(angle, pixelSize);
       const grad = ctx.createLinearGradient(g.x1, g.y1, g.x2, g.y2);
-      grad.addColorStop(0, style.fgColor || '#0f172a');
-      grad.addColorStop(1, style.fgColor2);
+      grad.addColorStop(0, fgColor);
+      grad.addColorStop(1, fgColor2);
       fgFill = grad;
     }
 
@@ -351,14 +384,15 @@
 
   function buildSVGString(qr, style) {
     const size = qr.size;
-    const quietZone = typeof style.quietZone === 'number' ? style.quietZone : 4;
+    const quietZone = Math.max(0, Math.min(8, typeof style.quietZone === 'number' ? Math.round(style.quietZone) : 4));
     const totalModules = size + quietZone * 2;
     const isAnatomy = Boolean(style.anatomyMode);
     const isTransparent = !isAnatomy && Boolean(style.transparentBg);
-    const bgColor = style.bgColor || '#ffffff';
-    const fgColor = style.fgColor || '#0f172a';
-    const useGradient = !isAnatomy && Boolean(style.useGradient) && Boolean(style.fgColor2);
-    const fillRef = useGradient ? 'url(#qr-fg-grad)' : escapeXml(fgColor);
+    const bgColor = sanitizeHex(style.bgColor, '#ffffff');
+    const fgColor = sanitizeHex(style.fgColor, '#161615');
+    const fgColor2 = sanitizeHex(style.fgColor2, '#c2410c');
+    const useGradient = !isAnatomy && Boolean(style.useGradient);
+    const fillRef = useGradient ? 'url(#qr-fg-grad)' : fgColor;
 
     const parts = [];
     parts.push(
@@ -369,11 +403,12 @@
 
     const defs = [];
     if (useGradient) {
-      const g = createGradientCoords(style.gradientAngle || 135, totalModules);
+      const angle = Number.isFinite(style.gradientAngle) ? style.gradientAngle : 135;
+      const g = createGradientCoords(angle, totalModules);
       defs.push(
         `<linearGradient id="qr-fg-grad" gradientUnits="userSpaceOnUse" x1="${g.x1.toFixed(3)}" y1="${g.y1.toFixed(3)}" x2="${g.x2.toFixed(3)}" y2="${g.y2.toFixed(3)}">` +
-          `<stop offset="0%" stop-color="${escapeXml(fgColor)}"/>` +
-          `<stop offset="100%" stop-color="${escapeXml(style.fgColor2)}"/>` +
+          `<stop offset="0%" stop-color="${fgColor}"/>` +
+          `<stop offset="100%" stop-color="${fgColor2}"/>` +
         `</linearGradient>`
       );
     }
@@ -499,6 +534,8 @@
   root.QRRenderer = {
     renderToCanvas,
     buildSVGString,
+    sanitizeLogoToPngDataUrl,
+    isSafeRasterDataUrl,
     ANATOMY_COLORS,
   };
 })(typeof window !== 'undefined' ? window : globalThis);
