@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QR Forge — From-Scratch ISO/IEC 18004 QR Code Generator</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script defer src="qr-engine.js"></script>
+  <script defer src="qr-renderer.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <span></span><span></span><span></span><span></span>
+        </div>
+        <div>
+          <h1>QR Forge</h1>
+          <p class="brand-sub">Zero-dependency ISO/IEC 18004 QR encoder built from scratch</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <span class="spec-pill" title="Pure JavaScript Reed-Solomon GF(256) + BCH + 8-Mask Optimizer">
+          Versions 1–40 · GF(256)
+        </span>
+        <button id="themeToggle" class="icon-btn" type="button" aria-label="Toggle color theme" title="Toggle dark/light theme">
+          <span class="theme-icon-sun" aria-hidden="true">☀</span>
+          <span class="theme-icon-moon" aria-hidden="true">☾</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <!-- LEFT COLUMN: INPUT & CUSTOMIZATION -->
+      <section class="controls-col" aria-label="QR Code Configuration">
+        <!-- 1. Content Type & Input -->
+        <div class="card">
+          <div class="card-header">
+            <h2>1. Content</h2>
+            <span id="byteCounter" class="meta-badge">0 chars</span>
+          </div>
+
+          <div class="type-tabs" role="tablist" aria-label="QR payload type">
+            <button type="button" class="tab-btn active" data-type="url" role="tab" aria-selected="true">URL</button>
+            <button type="button" class="tab-btn" data-type="text" role="tab" aria-selected="false">Text</button>
+            <button type="button" class="tab-btn" data-type="wifi" role="tab" aria-selected="false">Wi-Fi</button>
+            <button type="button" class="tab-btn" data-type="vcard" role="tab" aria-selected="false">vCard</button>
+            <button type="button" class="tab-btn" data-type="email" role="tab" aria-selected="false">Email</button>
+            <button type="button" class="tab-btn" data-type="sms" role="tab" aria-selected="false">SMS / Tel</button>
+          </div>
+
+          <!-- URL Panel -->
+          <div class="type-panel active" data-panel="url">
+            <label class="field">
+              <span>Website URL</span>
+              <input id="inputUrl" type="url" placeholder="https://example.com" value="https://github.com" autocomplete="off" />
+            </label>
+          </div>
+
+          <!-- Text Panel -->
+          <div class="type-panel" data-panel="text">
+            <label class="field">
+              <span>Plain Text (UTF-8 supported)</span>
+              <textarea id="inputText" rows="4" placeholder="Enter any text, numbers, JSON, or emojis..."></textarea>
+            </label>
+          </div>
+
+          <!-- Wi-Fi Panel -->
+          <div class="type-panel" data-panel="wifi">
+            <div class="field-grid">
+              <label class="field">
+                <span>Network Name (SSID)</span>
+                <input id="wifiSsid" type="text" placeholder="MyHomeNetwork" />
+              </label>
+              <label class="field">
+                <span>Security</span>
+                <select id="wifiAuth">
+                  <option value="WPA" selected>WPA / WPA2 / WPA3</option>
+                  <option value="WEP">WEP</option>
+                  <option value="nopass">None (Open)</option>
+                </select>
+              </label>
+            </div>
+            <div class="field-grid">
+              <label class="field" id="wifiPassWrap">
+                <span>Password</span>
+                <input id="wifiPass" type="text" placeholder="Network password" autocomplete="off" />
+              </label>
+              <label class="checkbox-field align-end">
+                <input id="wifiHidden" type="checkbox" />
+                <span>Hidden SSID</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- vCard Panel -->
+          <div class="type-panel" data-panel="vcard">
+            <div class="field-grid">
+              <label class="field">
+                <span>First Name</span>
+                <input id="vcardFirst" type="text" placeholder="Ada" />
+              </label>
+              <label class="field">
+                <span>Last Name</span>
+                <input id="vcardLast" type="text" placeholder="Lovelace" />
+              </label>
+            </div>
+            <div class="field-grid">
+              <label class="field">
+                <span>Phone</span>
+                <input id="vcardPhone" type="tel" placeholder="+1 555 0100" />
+              </label>
+              <label class="field">
+                <span>Email</span>
+                <input id="vcardEmail" type="email" placeholder="ada@analytical.org" />
+              </label>
+            </div>
+            <div class="field-grid">
+              <label class="field">
+                <span>Organization</span>
+                <input id="vcardOrg" type="text" placeholder="Analytical Engine Lab" />
+              </label>
+              <label class="field">
+                <span>Website</span>
+                <input id="vcardUrl" type="url" placeholder="https://example.org" />
+              </label>
+            </div>
+          </div>
+
+          <!-- Email Panel -->
+          <div class="type-panel" data-panel="email">
+            <label class="field">
+              <span>Recipient Email</span>
+              <input id="emailTo" type="email" placeholder="hello@example.com" />
+            </label>
+            <label class="field">
+              <span>Subject</span>
+              <input id="emailSubject" type="text" placeholder="Quick question" />
+            </label>
+            <label class="field">
+              <span>Body</span>
+              <textarea id="emailBody" rows="3" placeholder="Message body..."></textarea>
+            </label>
+          </div>
+
+          <!-- SMS / Tel Panel -->
+          <div class="type-panel" data-panel="sms">
+            <div class="field-grid">
+              <label class="field">
+                <span>Action</span>
+                <select id="smsMode">
+                  <option value="sms">Send SMS</option>
+                  <option value="tel">Call Phone Number</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Phone Number</span>
+                <input id="smsPhone" type="tel" placeholder="+1 555 0199" />
+              </label>
+            </div>
+            <label class="field" id="smsMessageWrap">
+              <span>Message</span>
+              <textarea id="smsMessage" rows="2" placeholder="Text message..."></textarea>
+            </label>
+          </div>
+
+          <div class="payload-preview" id="payloadPreviewWrap">
+            <span class="payload-label">Encoded String</span>
+            <code id="payloadPreview">https://github.com</code>
+          </div>
+          <div id="errorBanner" class="alert alert-error hidden" role="alert"></div>
+        </div>
+
+        <!-- 2. Encoding & Error Correction -->
+        <div class="card">
+          <div class="card-header">
+            <h2>2. Encoding &amp; Resilience</h2>
+            <span class="hint-text">Higher EC allows more damage / larger logos</span>
+          </div>
+
+          <div class="field">
+            <span>Error Correction Level</span>
+            <div class="segmented" id="ecControl" role="group" aria-label="Error correction level">
+              <button type="button" class="seg-btn" data-ec="L"><strong>L</strong><span>7%</span></button>
+              <button type="button" class="seg-btn active" data-ec="M"><strong>M</strong><span>15%</span></button>
+              <button type="button" class="seg-btn" data-ec="Q"><strong>Q</strong><span>25%</span></button>
+              <button type="button" class="seg-btn" data-ec="H"><strong>H</strong><span>30%</span></button>
+            </div>
+          </div>
+
+          <div class="field-grid">
+            <label class="field">
+              <span>Encoding Mode</span>
+              <select id="modeSelect">
+                <option value="AUTO" selected>Auto (Optimal)</option>
+                <option value="NUMERIC">Numeric (0–9)</option>
+                <option value="ALPHANUMERIC">Alphanumeric (0–9, A–Z, $%*+-./:)</option>
+                <option value="BYTE">Byte (UTF-8)</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Mask Pattern</span>
+              <select id="maskSelect">
+                <option value="AUTO" selected>Auto (Lowest Penalty)</option>
+                <option value="0">Mask 0: (r + c) % 2 == 0</option>
+                <option value="1">Mask 1: r % 2 == 0</option>
+                <option value="2">Mask 2: c % 3 == 0</option>
+                <option value="3">Mask 3: (r + c) % 3 == 0</option>
+                <option value="4">Mask 4: (⌊r/2⌋ + ⌊c/3⌋) % 2 == 0</option>
+                <option value="5">Mask 5: (r·c)%2 + (r·c)%3 == 0</option>
+                <option value="6">Mask 6: ((r·c)%2 + (r·c)%3)%2 == 0</option>
+                <option value="7">Mask 7: ((r+c)%2 + (r·c)%3)%2 == 0</option>
+              </select>
+            </label>
+          </div>
+          <div id="logoEcWarning" class="alert alert-warn hidden">
+            Center logo detected with low EC level. Consider <strong>Q</strong> or <strong>H</strong> for reliable scanning.
+          </div>
+        </div>
+
+        <!-- 3. Styling & Logo -->
+        <div class="card">
+          <div class="card-header">
+            <h2>3. Appearance &amp; Logo</h2>
+            <button id="resetStyleBtn" type="button" class="text-btn">Reset style</button>
+          </div>
+
+          <div class="field-grid">
+            <div class="field">
+              <span>Module Shape</span>
+              <div class="chip-group" id="moduleStyleGroup">
+                <button type="button" class="chip active" data-module="square">Square</button>
+                <button type="button" class="chip" data-module="rounded">Rounded</button>
+                <button type="button" class="chip" data-module="dots">Dots</button>
+                <button type="button" class="chip" data-module="diamond">Diamond</button>
+              </div>
+            </div>
+            <div class="field">
+              <span>Finder Eye Shape</span>
+              <div class="chip-group" id="eyeStyleGroup">
+                <button type="button" class="chip active" data-eye="square">Square</button>
+                <button type="button" class="chip" data-eye="rounded">Rounded</button>
+                <button type="button" class="chip" data-eye="circle">Circle</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="palette-row">
+            <span class="palette-label">Presets:</span>
+            <button type="button" class="swatch-btn" data-fg="#0f172a" data-fg2="#334155" data-bg="#ffffff" data-grad="0" title="Classic Ink">Classic</button>
+            <button type="button" class="swatch-btn" data-fg="#1d4ed8" data-fg2="#06b6d4" data-bg="#ffffff" data-grad="1" title="Ocean Gradient">Ocean</button>
+            <button type="button" class="swatch-btn" data-fg="#7c3aed" data-fg2="#ec4899" data-bg="#ffffff" data-grad="1" title="Violet Pulse">Pulse</button>
+            <button type="button" class="swatch-btn" data-fg="#065f46" data-fg2="#10b981" data-bg="#f0fdf4" data-grad="1" title="Emerald">Emerald</button>
+            <button type="button" class="swatch-btn" data-fg="#f8fafc" data-fg2="#93c5fd" data-bg="#0f172a" data-grad="0" title="Inverted Dark">Midnight</button>
+          </div>
+
+          <div class="field-grid colors-grid">
+            <div class="field">
+              <span>Foreground Color</span>
+              <div class="color-input-wrap">
+                <input id="fgColorPicker" type="color" value="#0f172a" />
+                <input id="fgColorHex" type="text" value="#0f172a" maxlength="7" aria-label="Foreground hex color" />
+              </div>
+            </div>
+            <div class="field">
+              <span>Background Color</span>
+              <div class="color-input-wrap">
+                <input id="bgColorPicker" type="color" value="#ffffff" />
+                <input id="bgColorHex" type="text" value="#ffffff" maxlength="7" aria-label="Background hex color" />
+              </div>
+            </div>
+          </div>
+
+          <div class="toggle-row">
+            <label class="checkbox-field">
+              <input id="useGradient" type="checkbox" />
+              <span>Foreground Gradient</span>
+            </label>
+            <label class="checkbox-field">
+              <input id="transparentBg" type="checkbox" />
+              <span>Transparent Background</span>
+            </label>
+          </div>
+
+          <div id="gradientControls" class="field-grid hidden">
+            <div class="field">
+              <span>Gradient End Color</span>
+              <div class="color-input-wrap">
+                <input id="fgColor2Picker" type="color" value="#2563eb" />
+                <input id="fgColor2Hex" type="text" value="#2563eb" maxlength="7" aria-label="Gradient end hex color" />
+              </div>
+            </div>
+            <label class="field">
+              <span>Gradient Angle: <strong id="gradientAngleVal">135°</strong></span>
+              <input id="gradientAngle" type="range" min="0" max="360" step="15" value="135" />
+            </label>
+          </div>
+
+          <div id="contrastWarning" class="alert alert-warn hidden">
+            Low foreground/background contrast (<span id="contrastRatioVal"></span>:1). QR scanners work best with dark modules on a light background (≥ 4.5:1).
+          </div>
+
+          <div class="field-grid">
+            <label class="field">
+              <span>Quiet Zone (Margin): <strong id="quietZoneVal">4</strong> modules</span>
+              <input id="quietZoneRange" type="range" min="0" max="8" step="1" value="4" />
+            </label>
+            <label class="field">
+              <span>Logo Size: <strong id="logoSizeVal">20%</strong></span>
+              <input id="logoSizeRange" type="range" min="12" max="28" step="1" value="20" disabled />
+            </label>
+          </div>
+
+          <div class="logo-row">
+            <label class="upload-btn">
+              <input id="logoUpload" type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" hidden />
+              <span>Upload Center Logo</span>
+            </label>
+            <div class="preset-logos">
+              <button type="button" class="chip" data-preset-logo="link">Link</button>
+              <button type="button" class="chip" data-preset-logo="wifi">Wi-Fi</button>
+              <button type="button" class="chip" data-preset-logo="star">Star</button>
+            </div>
+            <button id="clearLogoBtn" type="button" class="text-btn hidden">Remove logo</button>
+          </div>
+        </div>
+
+        <!-- 4. Recent History -->
+        <div class="card">
+          <div class="card-header">
+            <h2>4. Recent History</h2>
+            <button id="clearHistoryBtn" type="button" class="text-btn">Clear</button>
+          </div>
+          <div id="historyList" class="history-list">
+            <span class="empty-muted">Generated codes will appear here.</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT COLUMN: LIVE PREVIEW, EXPORT & INSPECTOR -->
+      <aside class="preview-col" aria-label="QR Code Preview and Inspector">
+        <div class="card preview-card">
+          <div class="card-header">
+            <h2>Live Preview</h2>
+            <label class="anatomy-toggle" title="Highlight ISO/IEC 18004 structural regions">
+              <input id="anatomyToggle" type="checkbox" />
+              <span>Anatomy Mode</span>
+            </label>
+          </div>
+
+          <div id="canvasStage" class="canvas-stage">
+            <canvas id="qrCanvas" width="640" height="640"></canvas>
+          </div>
+
+          <div id="anatomyLegend" class="anatomy-legend hidden">
+            <span><i style="background:#2563eb"></i>Finder</span>
+            <span><i style="background:#93c5fd"></i>Separator</span>
+            <span><i style="background:#7c3aed"></i>Timing</span>
+            <span><i style="background:#059669"></i>Alignment</span>
+            <span><i style="background:#d97706"></i>Format</span>
+            <span><i style="background:#db2777"></i>Version</span>
+            <span><i style="background:#dc2626"></i>Dark</span>
+            <span><i style="background:#0f172a"></i>Data + EC</span>
+          </div>
+
+          <div class="export-controls">
+            <div class="export-size-row">
+              <label for="exportSizeSelect">PNG Resolution</label>
+              <select id="exportSizeSelect">
+                <option value="512">512 × 512 px</option>
+                <option value="1024" selected>1024 × 1024 px</option>
+                <option value="2048">2048 × 2048 px</option>
+                <option value="4096">4096 × 4096 px</option>
+              </select>
+            </div>
+            <div class="export-btn-grid">
+              <button id="downloadPngBtn" type="button" class="btn btn-primary">Download PNG</button>
+              <button id="downloadSvgBtn" type="button" class="btn btn-secondary">Download SVG</button>
+              <button id="copyPngBtn" type="button" class="btn btn-ghost">Copy PNG</button>
+              <button id="copySvgBtn" type="button" class="btn btn-ghost">Copy SVG</button>
+            </div>
+          </div>
+          <div id="toastMsg" class="toast hidden" role="status" aria-live="polite"></div>
+        </div>
+
+        <!-- Under the Hood Inspector -->
+        <div class="card inspector-card">
+          <div class="card-header">
+            <h2>Under the Hood</h2>
+            <span class="meta-badge" id="specVersionBadge">V1 · 21×21</span>
+          </div>
+
+          <dl class="metrics-grid">
+            <div class="metric">
+              <dt>Mode</dt>
+              <dd id="statMode">—</dd>
+            </div>
+            <div class="metric">
+              <dt>EC Level</dt>
+              <dd id="statEc">—</dd>
+            </div>
+            <div class="metric">
+              <dt>Data / EC</dt>
+              <dd id="statCodewords">—</dd>
+            </div>
+            <div class="metric">
+              <dt>RS Blocks</dt>
+              <dd id="statBlocks">—</dd>
+            </div>
+          </dl>
+
+          <div class="mask-chart-wrap">
+            <div class="mask-chart-header">
+              <span>8-Mask Penalty Comparison</span>
+              <strong id="statBestMask">Mask #0</strong>
+            </div>
+            <div id="maskBars" class="mask-bars" aria-label="Penalty scores across masks 0 to 7"></div>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+</body>
+</html>
